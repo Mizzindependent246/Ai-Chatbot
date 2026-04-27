@@ -1,0 +1,130 @@
+# Sample Document for RAG Testing
+
+## Introduction to Machine Learning
+
+Machine learning is a subset of artificial intelligence (AI) that enables computer systems to learn and improve from experience without being explicitly programmed. It focuses on developing algorithms that can access data and use it to learn for themselves.
+
+## Types of Machine Learning
+
+### Supervised Learning
+Supervised learning uses labeled training data to train algorithms. The algorithm learns from examples where the correct answer is provided. Common applications include:
+- Classification: Predicting categories (spam detection, image recognition)
+- Regression: Predicting continuous values (house prices, temperature forecasting)
+- Examples: Support Vector Machines, Neural Networks, Decision Trees
+
+### Unsupervised Learning
+Unsupervised learning works with unlabeled data, finding patterns and structures on its own. Key applications include:
+- Clustering: Grouping similar data points (customer segmentation)
+- Dimensionality reduction: Simplifying data (PCA, t-SNE)
+- Examples: K-means clustering, Hierarchical clustering, Autoencoders
+
+### Reinforcement Learning
+Reinforcement learning trains algorithms through interaction with an environment, using rewards and penalties. Applications:
+- Robotics control
+- Game AI
+- Autonomous systems
+- Examples: Q-learning, Deep Q-Networks (DQN), Policy gradients
+
+## Key Concepts
+
+### Training and Validation
+- **Training Data**: Used to teach the model
+- **Validation Data**: Used to tune hyperparameters
+- **Test Data**: Used to evaluate final performance
+- Proper data splitting is crucial for avoiding overfitting
+
+### Overfitting and Underfitting
+- **Overfitting**: Model learns noise in training data, performs poorly on new data
+- **Underfitting**: Model is too simple, fails to capture patterns
+- **Solution**: Proper regularization, cross-validation, and model complexity selection
+
+### Hyperparameter Tuning
+Hyperparameters are settings that aren't learned from data. Examples:
+- Learning rate in gradient descent
+- Number of trees in random forests
+- Regularization strength
+- Batch size for neural networks
+- Tools: Grid search, random search, Bayesian optimization
+
+## Popular Machine Learning Libraries
+
+### Python Ecosystem
+- **scikit-learn**: Classical ML algorithms, simple and effective
+- **TensorFlow**: Deep learning, developed by Google
+- **PyTorch**: Deep learning with dynamic computation graphs
+- **Keras**: High-level API for neural networks
+- **XGBoost**: Gradient boosting, excellent for tabular data
+
+### Workflow
+1. Data collection and preparation
+2. Feature engineering and selection
+3. Model selection
+4. Training and validation
+5. Hyperparameter tuning
+6. Testing and evaluation
+7. Deployment and monitoring
+
+## Best Practices
+
+### Data Handling
+- Ensure data quality and consistency
+- Handle missing values appropriately
+- Normalize and scale features
+- Check for and address class imbalance
+- Use stratified sampling for train/test splits
+
+### Model Development
+- Start simple, add complexity if needed
+- Use cross-validation for robust evaluation
+- Monitor for signs of overfitting
+- Document preprocessing steps
+- Version control models and hyperparameters
+
+### Ethical Considerations
+- Ensure fairness and reduce bias
+- Respect privacy (GDPR, data protection)
+- Explain predictions when possible
+- Monitor model performance over time
+- Be transparent about limitations
+
+## Common Challenges
+
+1. **Insufficient Data**: Models need enough examples to learn effectively
+2. **Feature Engineering**: Finding right features is often manual work
+3. **Computational Resources**: Training can be resource-intensive
+4. **Model Interpretability**: Deep learning models can be "black boxes"
+5. **Data Quality**: Garbage in, garbage out principle applies
+6. **Imbalanced Data**: When one class is much more common than others
+
+## Future Trends
+
+- Automated Machine Learning (AutoML)
+- Explainable AI (XAI)
+- Transfer learning and few-shot learning
+- Federated learning for privacy
+- AI-powered AI (meta-learning)
+- Integration with edge computing
+
+## Resources for Learning
+
+### Online Courses
+- Coursera Machine Learning Specialization
+- Fast.ai Practical Deep Learning
+- Google's Machine Learning Crash Course
+- Andrew Ng's courses on Coursera
+
+### Books
+- "Machine Learning Yearning" by Andrew Ng
+- "Hands-On Machine Learning" by Aurélien Géron
+- "Deep Learning" by Goodfellow, Bengio, and Courville
+- "Pattern Recognition and Machine Learning" by Bishop
+
+### Communities
+- Kaggle competitions and datasets
+- GitHub for open-source projects
+- Stack Overflow for quick answers
+- Reddit communities (r/MachineLearning, r/learnmachinelearning)
+
+---
+
+*This document is provided as a sample for testing the RAG pipeline. Replace with your own documents for actual use.*
