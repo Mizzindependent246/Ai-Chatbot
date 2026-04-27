@@ -10,13 +10,15 @@ TOKEN_BUFFER = 500  # Buffer for response tokens
 CONTEXT_WINDOW_LIMIT = 128000  # Max tokens for model
 
 # RAG Configuration
-MAX_CHUNK_SIZE = 500  # Characters per document chunk
-CHUNK_OVERLAP = 50   # Overlap between chunks for continuity
+MAX_CHUNK_SIZE = 1000  # Characters per document chunk (larger = more context per chunk)
+CHUNK_OVERLAP = 150   # Overlap between chunks for continuity
 MAX_RETRIEVED_CHUNKS = 5  # Maximum document chunks to retrieve
 
 # Efficiency Configuration
 CACHE_ENABLED = True
-MIN_SIMILARITY_THRESHOLD = 0.3  # Minimum similarity score for document relevance
+MIN_SIMILARITY_THRESHOLD = 0.05  # Minimum similarity score for document relevance
+                                  # (TF-IDF cosine similarity; 0.05 is appropriate —
+                                  #  Jaccard needed 0.3 but cosine scores are lower)
 
 # System Messages
 from datetime import datetime

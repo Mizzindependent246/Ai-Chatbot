@@ -4,6 +4,7 @@ Runs on localhost:5000 with a simple web UI
 """
 
 import os
+import re
 import sys
 import json
 from pathlib import Path
@@ -34,26 +35,14 @@ api_key = os.getenv('OPENAI_API_KEY', '').strip()
 
 if not api_key:
     print("\n" + "="*70)
-    print("❌ ERROR: OPENAI_API_KEY is not set!")
+    print("ERROR: OPENAI_API_KEY is not set!")
     print("="*70)
-    print("\nPlease follow these steps:")
-    print("1. Get your API key from: https://platform.openai.com/api-keys")
-    print("2. Edit the .env file in this folder")
-    print("3. Replace the API key with your actual key:")
-    print("   OPENAI_API_KEY=sk-your-actual-key-here")
-    print("4. Save the file")
-    print("5. Restart this server")
-    print("="*70 + "\n")
     sys.exit(1)
 
 if 'your-api-key' in api_key.lower() or len(api_key) < 20:
     print("\n" + "="*70)
-    print("❌ ERROR: OPENAI_API_KEY appears to be a placeholder!")
+    print("ERROR: OPENAI_API_KEY appears to be a placeholder!")
     print("="*70)
-    print(f"\nCurrent value: {api_key[:30]}...")
-    print("\nPlease replace it with a real API key from:")
-    print("https://platform.openai.com/account/api-keys")
-    print("="*70 + "\n")
     sys.exit(1)
 
 chat = ChatSystem(api_key=api_key)
@@ -61,28 +50,86 @@ chat = ChatSystem(api_key=api_key)
 # Track file uploads
 uploaded_documents = []
 
-# Auto-load documents from uploads folder on startup
+# Documents to skip during auto-load (irrelevant files).
+EXCLUDED_DOCUMENTS = {
+    'AI SCHEMA CONTEXT.txt',  # Unrelated facial recognition schema
+}
+
+# Temp file prefixes to skip (e.g. Word lock files like ~$filename.docx)
+TEMP_FILE_PREFIXES = ('~$', '.~')
+
+
+def _normalise_stem(stem):
+    """Strip trailing ' (N)' duplicate suffixes for deduplication."""
+    return re.sub(r'\s*\(\d+\)\s*$', '', stem).strip().lower()
+
+
+def _sort_key(p):
+    """Sort canonical files (no number suffix) before numbered duplicates."""
+    has_number = bool(re.search(r'\s*\(\d+\)\s*$', p.stem))
+    return (1 if has_number else 0, p.name.lower())
+
+
 def load_uploaded_documents():
-    """Load all documents from the uploads folder into RAG."""
+    """Load documents from the uploads folder into RAG.
+
+    - Skips excluded and temp files.
+    - Prefers canonical filenames over numbered duplicates (e.g. prefers
+      'TMT Transport Services.docx' over 'TMT Transport Services (1).docx').
+    - Only loads files that actually exist and are non-empty.
+    """
     uploads_dir = Path('uploads')
-    if uploads_dir.exists():
-        for file_path in uploads_dir.glob('*'):
-            if file_path.is_file() and file_path.suffix in ['.docx', '.pdf', '.txt', '.md', '.csv', '.json']:
-                try:
-                    print(f"  Loading: {file_path.name}...", end=' ')
-                    result = chat.add_document(str(file_path))
-                    if result['success']:
-                        uploaded_documents.append(file_path.name)
-                        print(f"✓ ({result['chunks']} chunks)")
-                    else:
-                        print(f"✗ Error: {result['error']}")
-                except Exception as e:
-                    print(f"✗ Failed: {str(e)}")
-        
-        # Enable RAG if documents are loaded
-        if uploaded_documents:
-            chat.use_rag = True
-            print(f"\n✓ RAG ENABLED - {len(uploaded_documents)} document(s) loaded\n")
+    if not uploads_dir.exists():
+        return
+
+    seen_stems = set()
+    supported = {'.docx', '.pdf', '.txt', '.md', '.csv', '.json'}
+
+    for file_path in sorted(uploads_dir.glob('*'), key=_sort_key):
+        if not file_path.is_file():
+            continue
+        if file_path.suffix.lower() not in supported:
+            continue
+
+        # Skip temp/lock files
+        if any(file_path.name.startswith(prefix) for prefix in TEMP_FILE_PREFIXES):
+            print(f"  Skipping (temp file): {file_path.name}")
+            continue
+
+        # Skip explicitly excluded files
+        if file_path.name in EXCLUDED_DOCUMENTS:
+            print(f"  Skipping (excluded): {file_path.name}")
+            continue
+
+        # Skip empty files
+        if file_path.stat().st_size < 100:
+            print(f"  Skipping (too small / empty): {file_path.name}")
+            continue
+
+        # Deduplicate by normalised stem
+        stem = _normalise_stem(file_path.stem)
+        if stem in seen_stems:
+            print(f"  Skipping (duplicate): {file_path.name}")
+            continue
+        seen_stems.add(stem)
+
+        try:
+            print(f"  Loading: {file_path.name}...", end=' ')
+            result = chat.add_document(str(file_path))
+            if result['success']:
+                uploaded_documents.append(file_path.name)
+                print(f"OK ({result['chunks']} chunks)")
+            else:
+                print(f"FAILED: {result['error']}")
+        except Exception as e:
+            print(f"FAILED: {str(e)}")
+
+    if uploaded_documents:
+        chat.use_rag = True
+        print(f"\nRAG ENABLED - {len(uploaded_documents)} document(s) loaded\n")
+    else:
+        print("\nNo documents loaded — RAG disabled\n")
+
 
 # Load documents on startup
 print("\nScanning for documents...")
@@ -101,14 +148,16 @@ def send_message():
     try:
         data = request.json
         user_message = data.get('message', '').strip()
-        use_rag = data.get('use_rag', False)
-        
+
         if not user_message:
             return jsonify({'error': 'Message cannot be empty'}), 400
-        
-        # Send message to chat system
+
+        # Honour the frontend toggle if explicitly provided; otherwise fall
+        # back to the server-side default (True when documents are loaded).
+        use_rag = data.get('use_rag', None)
+
         result = chat.send_message(user_message, use_rag=use_rag)
-        
+
         if result['success']:
             return jsonify({
                 'success': True,
@@ -117,16 +166,10 @@ def send_message():
                 'api_calls': result['api_call_count']
             })
         else:
-            return jsonify({
-                'success': False,
-                'error': result['error']
-            }), 500
-    
+            return jsonify({'success': False, 'error': result['error']}), 500
+
     except Exception as e:
-        return jsonify({
-            'success': False,
-            'error': f"Server error: {str(e)}"
-        }), 500
+        return jsonify({'success': False, 'error': f"Server error: {str(e)}"}), 500
 
 
 @app.route('/api/documents', methods=['POST'])
@@ -135,23 +178,22 @@ def upload_document():
     try:
         if 'file' not in request.files:
             return jsonify({'error': 'No file provided'}), 400
-        
+
         file = request.files['file']
         if file.filename == '':
             return jsonify({'error': 'No file selected'}), 400
-        
-        # Save file
+
         upload_dir = 'uploads'
         os.makedirs(upload_dir, exist_ok=True)
-        
+
         file_path = os.path.join(upload_dir, file.filename)
         file.save(file_path)
-        
-        # Add to RAG
+
         result = chat.add_document(file_path)
-        
+
         if result['success']:
             uploaded_documents.append(file.filename)
+            chat.use_rag = True
             return jsonify({
                 'success': True,
                 'filename': file.filename,
@@ -159,16 +201,10 @@ def upload_document():
                 'tokens': result['tokens']
             })
         else:
-            return jsonify({
-                'success': False,
-                'error': result['error']
-            }), 400
-    
+            return jsonify({'success': False, 'error': result['error']}), 400
+
     except Exception as e:
-        return jsonify({
-            'success': False,
-            'error': f"Upload error: {str(e)}"
-        }), 500
+        return jsonify({'success': False, 'error': f"Upload error: {str(e)}"}), 500
 
 
 @app.route('/api/status', methods=['GET'])
@@ -177,7 +213,7 @@ def get_status():
     try:
         summary = chat.get_conversation_summary()
         efficiency = chat.get_efficiency_report()
-        
+
         return jsonify({
             'session_id': summary['session_id'],
             'message_count': summary['message_count'],
@@ -188,7 +224,7 @@ def get_status():
             'uploaded_files': uploaded_documents,
             'model': summary['current_model']
         })
-    
+
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
@@ -198,11 +234,7 @@ def get_history():
     """Get conversation history."""
     try:
         history = chat.conversation_history
-        return jsonify({
-            'count': len(history),
-            'messages': history
-        })
-    
+        return jsonify({'count': len(history), 'messages': history})
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
@@ -214,7 +246,6 @@ def clear_history():
         chat.clear_history()
         uploaded_documents.clear()
         return jsonify({'success': True, 'message': 'History cleared'})
-    
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
@@ -226,13 +257,11 @@ def export_conversation():
         file_path = chat.export_conversation()
         with open(file_path, 'r', encoding='utf-8') as f:
             data = json.load(f)
-        
         return jsonify({
             'success': True,
             'filename': os.path.basename(file_path),
             'data': data
         })
-    
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
@@ -246,11 +275,7 @@ def get_models():
         {'name': 'gpt-4-turbo', 'display': 'GPT-4 Turbo'},
         {'name': 'gpt-3.5-turbo', 'display': 'GPT-3.5 Turbo (Legacy)'}
     ]
-    
-    return jsonify({
-        'models': models,
-        'current': chat.model
-    })
+    return jsonify({'models': models, 'current': chat.model})
 
 
 @app.route('/api/model', methods=['POST'])
@@ -259,13 +284,10 @@ def set_model():
     try:
         data = request.json
         model = data.get('model', '').strip()
-        
         if not model:
             return jsonify({'error': 'Model name required'}), 400
-        
         chat.set_model(model)
         return jsonify({'success': True, 'model': chat.model})
-    
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
@@ -275,12 +297,7 @@ def get_tools():
     """Get list of available freight tools."""
     try:
         tools = chat.get_available_tools()
-        return jsonify({
-            'success': True,
-            'tools': tools,
-            'count': len(tools)
-        })
-    
+        return jsonify({'success': True, 'tools': tools, 'count': len(tools)})
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
@@ -291,31 +308,22 @@ def execute_tool():
     try:
         data = request.json
         tool_name = data.get('tool', '').strip()
-        
         if not tool_name:
             return jsonify({'error': 'Tool name required'}), 400
-        
-        # Extract parameters (everything except 'tool' key)
         params = {k: v for k, v in data.items() if k != 'tool'}
-        
-        # Execute the tool
         result = chat.execute_freight_tool(tool_name, **params)
-        
         return jsonify(result)
-    
     except Exception as e:
         return jsonify({'success': False, 'error': str(e)}), 500
 
 
 @app.errorhandler(404)
 def not_found(error):
-    """Handle 404 errors."""
     return jsonify({'error': 'Endpoint not found'}), 404
 
 
 @app.errorhandler(500)
 def server_error(error):
-    """Handle 500 errors."""
     return jsonify({'error': 'Internal server error'}), 500
 
 
@@ -323,20 +331,6 @@ if __name__ == '__main__':
     print("\n" + "="*60)
     print("  AI CHAT SYSTEM - WEB INTERFACE")
     print("="*60)
-    print("\n🚀 Starting server on http://localhost:5000")
-    print("\n📖 API Endpoints:")
-    print("   POST   /api/chat              - Send a message")
-    print("   POST   /api/documents         - Upload a document")
-    print("   GET    /api/status            - Get system status")
-    print("   GET    /api/history           - Get chat history")
-    print("   POST   /api/clear             - Clear history")
-    print("   GET    /api/export            - Export conversation")
-    print("   GET    /api/models            - List models")
-    print("   POST   /api/model             - Change model")
-    print("\n🛠️  FREIGHT TOOLS:")
-    print("   GET    /api/tools             - List available tools")
-    print("   POST   /api/tools/execute     - Execute a freight tool")
-    print("\n⚠️  Press CTRL+C to stop the server")
-    print("="*60 + "\n")
-    
+    print("\nStarting server on http://localhost:5000")
+    print("Press CTRL+C to stop\n")
     app.run(debug=True, host='localhost', port=5000)

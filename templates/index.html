@@ -475,8 +475,53 @@
         document.addEventListener('DOMContentLoaded', () => {
             loadModels();
             updateStatus();
-            setInterval(updateStatus, 2000);
+            setInterval(updateStatus, 5000);
         });
+
+        async function updateStatus() {
+            try {
+                const response = await fetch('/api/status');
+                const data = await response.json();
+
+                document.getElementById('msgCount').textContent = data.message_count;
+                document.getElementById('apiCount').textContent = data.total_api_calls;
+                document.getElementById('tokenCount').textContent = data.total_tokens;
+                document.getElementById('avgTokens').textContent = Math.round(data.avg_tokens_per_call);
+                document.getElementById('docCount').textContent = data.documents_loaded;
+
+                // Auto-enable RAG if documents are loaded and RAG hasn't been
+                // manually toggled by the user yet
+                if (data.documents_loaded > 0 && !ragEnabled) {
+                    ragEnabled = true;
+                    const btn = document.getElementById('ragToggle');
+                    btn.textContent = 'RAG: ON';
+                    btn.classList.add('active');
+                }
+
+                updateFileList(data);
+            } catch (error) {
+                console.error('Failed to update status:', error);
+            }
+        }
+
+        async function updateFileList(data) {
+            if (!data) {
+                try {
+                    const response = await fetch('/api/status');
+                    data = await response.json();
+                } catch (error) {
+                    return;
+                }
+            }
+            const fileList = document.getElementById('fileList');
+            if (!data.uploaded_files || data.uploaded_files.length === 0) {
+                fileList.innerHTML = '<p style="color: #999; font-size: 12px;">No files uploaded</p>';
+            } else {
+                fileList.innerHTML = data.uploaded_files
+                    .map(f => `<div class="file-item">📄 ${f}</div>`)
+                    .join('');
+            }
+        }
 
         // Send message on Enter (but not Shift+Enter)
         document.getElementById('messageInput').addEventListener('keydown', (e) => {
@@ -640,8 +685,7 @@
                         addMessage('✓ RAG automatically enabled - using document for responses', 'assistant');
                     }
                     
-                    updateFileList();
-                    updateStatus();
+                    updateStatus();  // this also refreshes the file list
                 } else {
                     addMessage(`Error uploading file: ${data.error}`, 'error');
                 }
@@ -650,39 +694,6 @@
             } finally {
                 input.value = '';
                 document.getElementById('loading').style.display = 'none';
-            }
-        }
-
-        async function updateFileList() {
-            try {
-                const response = await fetch('/api/status');
-                const data = await response.json();
-                
-                const fileList = document.getElementById('fileList');
-                if (data.uploaded_files.length === 0) {
-                    fileList.innerHTML = '<p style="color: #999; font-size: 12px;">No files uploaded</p>';
-                } else {
-                    fileList.innerHTML = data.uploaded_files
-                        .map(f => `<div class="file-item">📄 ${f}</div>`)
-                        .join('');
-                }
-            } catch (error) {
-                console.error('Failed to update file list:', error);
-            }
-        }
-
-        async function updateStatus() {
-            try {
-                const response = await fetch('/api/status');
-                const data = await response.json();
-                
-                document.getElementById('msgCount').textContent = data.message_count;
-                document.getElementById('apiCount').textContent = data.total_api_calls;
-                document.getElementById('tokenCount').textContent = data.total_tokens;
-                document.getElementById('avgTokens').textContent = Math.round(data.avg_tokens_per_call);
-                document.getElementById('docCount').textContent = data.documents_loaded;
-            } catch (error) {
-                console.error('Failed to update status:', error);
             }
         }
 
